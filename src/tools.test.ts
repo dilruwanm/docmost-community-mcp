@@ -235,3 +235,38 @@ test("DOCMOST_TOOLSETS is parsed, case-insensitive, and rejects unknown names", 
     process.env = saved;
   }
 });
+
+test("unknown argument names are reported, not dropped", async () => {
+  const { call } = await connect();
+  const r = await call("get_page", { pageId: "aB3dE5fG7h" });
+  assert.equal(r.isError, true);
+  assert.match(r.data, /Required at page_id/);
+  assert.match(r.data, /Unrecognized key\(s\) in object: 'pageId'/);
+  const e = await call("edit_page", { page_id: "aB3dE5fG7h", edits: [{ mode: "replace_text", old_text: "a1", new_text: "x", value: 1 }] });
+  assert.equal(e.isError, true);
+  assert.match(e.data, /Unrecognized key\(s\) in object: 'value'/);
+});
+
+async function listedTools(asServer: (server: McpServer) => McpServer = (s) => s): Promise<unknown> {
+  const docmost = new DocmostClient({ baseUrl: "http://docmost.test", authToken: "t", sessionPath: "unused", readOnly: false });
+  const server = new McpServer({ name: "t", version: "0" });
+  registerTools(asServer(server), docmost);
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "t", version: "0" });
+  await Promise.all([server.connect(a), client.connect(b)]);
+  return (await client.listTools()).tools;
+}
+
+test("strict input leaves every advertised tool schema unchanged", async () => {
+  // Hands the SDK the raw shape again, as registration worked before strict input.
+  const loose = (server: McpServer) =>
+    Object.create(server, {
+      registerTool: {
+        value: (name: string, config: any, cb: any) =>
+          server.registerTool(name, { ...config, inputSchema: config.inputSchema?.shape ?? config.inputSchema }, cb),
+      },
+    }) as McpServer;
+  const strict = await listedTools();
+  assert.equal((strict as unknown[]).length, 42);
+  assert.deepEqual(strict, await listedTools(loose));
+});

@@ -99,9 +99,23 @@ export function registerTools(
   client: DocmostClient,
   toolsets: readonly ToolsetName[] = TOOLSET_NAMES,
 ): void {
+  // Tools advertise additionalProperties:false but the SDK strips unknown keys; strict() enforces it,
+  // so a guessed name like pageId is named in the error. The caller's server is not modified.
+  const strict = Object.create(server, {
+    registerTool: {
+      value: (name: string, config: { inputSchema?: unknown }, cb: unknown) =>
+        (server.registerTool as (...args: unknown[]) => unknown)(
+          name,
+          config.inputSchema && !(config.inputSchema instanceof z.ZodType)
+            ? { ...config, inputSchema: z.object(config.inputSchema as z.ZodRawShape).strict() }
+            : config,
+          cb,
+        ),
+    },
+  }) as McpServer;
   for (const name of TOOLSET_NAMES) {
     if (toolsets.includes(name)) {
-      TOOLSETS[name](server, client);
+      TOOLSETS[name](strict, client);
     }
   }
 }
@@ -312,7 +326,7 @@ function registerPageTools(server: McpServer, client: DocmostClient): void {
               replace_all: z.boolean().optional(),
               heading: z.string().optional(),
               markdown: z.string().optional().describe("Headings, paragraphs, one-level lists, code, bold/italic/code/links only"),
-            }),
+            }).strict(),
           )
           .min(1)
           .max(50),
