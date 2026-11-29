@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.2.1] - 2026-11-29
 
-No code changes.
+### Security
+
+- Upgraded `zod` from 3.x to 4.6.7, fixing the advisory on memory use when validating oversized collections ([GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)). `npm audit` reports no vulnerabilities for production dependencies.
+
+### Changed
+
+- **Validation error wording** comes from zod 4. A wrong argument name is still named, now as `Unrecognized key: "pageId"` (was `Unrecognized key(s) in object: 'pageId'`), and a missing one as `Invalid input: expected string, received undefined at page_id` (was `Required at page_id`). Anything matching the old text needs updating.
+- Advertised tool schemas gain details zod 4 emits: id arguments declare their 8-4-4-4-12 hex pattern, `max_chars` and `offset` declare an upper bound, and `edit_page` `values` declares string keys. Accepted input is unchanged; a live run of 39 tools gave the same results as 1.2.0.
 
 ### Added
 

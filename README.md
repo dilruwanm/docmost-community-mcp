@@ -196,7 +196,7 @@ Use a dedicated Docmost user. Do not commit credentials.
 | "Saved session is missing or expired" | With `DOCMOST_AUTH_TOKEN`, the token has expired: copy a fresh one. With email and password, the session is refreshed on its own; check the password is still right. |
 | "This Docmost build is too old for in-place Markdown writes" | Upgrade Docmost to v0.71 or newer. Reading works on older versions. |
 | `search_attachments` returns 403 | Attachment search is a Docmost Enterprise feature. |
-| "Unrecognized key(s) in object: 'pageId'" | The AI guessed an argument name. The error names the wrong key; the right one is in the tool's schema (here `page_id`). Most clients retry on their own. |
+| `Unrecognized key: "pageId"` | The AI guessed an argument name. The error names the wrong key; the right one is in the tool's schema (here `page_id`). Most clients retry on their own. |
 | A table gains an empty header row after an edit | Fixed in 1.2.0. Update to the latest version; the next save repairs an affected table. |
 | The client can't start `npx` on Windows | Use `"command": "cmd"` with `"args": ["/c", "npx", "-y", "docmost-community-mcp"]`. |
 

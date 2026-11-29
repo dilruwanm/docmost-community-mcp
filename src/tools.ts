@@ -340,7 +340,7 @@ function registerPageTools(server: McpServer, client: DocmostClient): void {
               markdown: z.string().optional().describe("Headings, paragraphs, one-level lists, code, bold/italic/code/links only"),
               row: z.string().optional().describe("First-cell text of the row"),
               after_row: z.string().optional(),
-              values: z.record(z.string()).optional().describe("Column header to new cell text"),
+              values: z.record(z.string(), z.string()).optional().describe("Column header to new cell text"),
               cells: z.array(z.string()).optional().describe("Every cell, in column order"),
             }).strict(),
           )
@@ -590,7 +590,7 @@ function registerPageTools(server: McpServer, client: DocmostClient): void {
       description: "Get a specific page history version by history ID.",
       annotations: hints("read"),
       inputSchema: {
-        history_id: z.string().uuid().describe("History version UUID"),
+        history_id: z.guid().describe("History version UUID"),
         max_chars: z.number().int().min(1).optional().describe("Max characters to return"),
         offset: z.number().int().min(0).optional().describe("Start position"),
       },
@@ -832,7 +832,7 @@ function registerCommentTools(server: McpServer, client: DocmostClient): void {
       inputSchema: {
         page_id: pageId,
         markdown: z.string().min(1).describe("Comment body as Markdown"),
-        parent_comment_id: z.string().uuid().optional().describe("Reply to this comment"),
+        parent_comment_id: z.guid().optional().describe("Reply to this comment"),
       },
     },
     wrap(client, "write", async (args) =>
@@ -853,7 +853,7 @@ function registerCommentTools(server: McpServer, client: DocmostClient): void {
       description: "Replace a comment body. You can update your own comments.",
       annotations: hints("write"),
       inputSchema: {
-        comment_id: z.string().uuid(),
+        comment_id: z.guid(),
         markdown: z.string().min(1),
       },
     },
@@ -872,7 +872,7 @@ function registerCommentTools(server: McpServer, client: DocmostClient): void {
     {
       description: "Delete a comment. Owners can delete their own; space admins can delete any comment.",
       annotations: hints("destructive"),
-      inputSchema: { comment_id: z.string().uuid() },
+      inputSchema: { comment_id: z.guid() },
     },
     wrap(client, "destructive", async (args) => {
       await client.request("/comments/delete", { commentId: args.comment_id });
@@ -1019,7 +1019,7 @@ function registerAttachmentTools(server: McpServer, client: DocmostClient): void
       description: "Get metadata for an uploaded attachment.",
       annotations: hints("read"),
       inputSchema: {
-        attachment_id: z.string().uuid(),
+        attachment_id: z.guid(),
       },
     },
     wrap(client, "read", async (args) => client.request("/files/info", { attachmentId: args.attachment_id })),
@@ -1070,7 +1070,7 @@ function registerLabelTools(server: McpServer, client: DocmostClient): void {
       annotations: hints("write"),
       inputSchema: {
         page_id: pageId,
-        label_id: z.string().uuid(),
+        label_id: z.guid(),
       },
     },
     wrap(client, "write", async (args) => {
@@ -1113,8 +1113,8 @@ function registerMemberTools(server: McpServer, client: DocmostClient): void {
       inputSchema: {
         space_id: spaceId,
         role: z.enum(["admin", "writer", "reader"]),
-        user_ids: z.array(z.string().uuid()).optional(),
-        group_ids: z.array(z.string().uuid()).optional(),
+        user_ids: z.array(z.guid()).optional(),
+        group_ids: z.array(z.guid()).optional(),
       },
     },
     wrap(client, "write", async (args) => {
@@ -1139,8 +1139,8 @@ function registerMemberTools(server: McpServer, client: DocmostClient): void {
       annotations: hints("destructive"),
       inputSchema: {
         space_id: spaceId,
-        user_id: z.string().uuid().optional(),
-        group_id: z.string().uuid().optional(),
+        user_id: z.guid().optional(),
+        group_id: z.guid().optional(),
       },
     },
     wrap(client, "destructive", async (args) => {
@@ -1164,8 +1164,8 @@ function registerMemberTools(server: McpServer, client: DocmostClient): void {
       inputSchema: {
         space_id: spaceId,
         role: z.enum(["admin", "writer", "reader"]),
-        user_id: z.string().uuid().optional(),
-        group_id: z.string().uuid().optional(),
+        user_id: z.guid().optional(),
+        group_id: z.guid().optional(),
       },
     },
     wrap(client, "write", async (args) => {

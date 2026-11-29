@@ -240,35 +240,27 @@ test("unknown argument names are reported, not dropped", async () => {
   const { call } = await connect();
   const r = await call("get_page", { pageId: "aB3dE5fG7h" });
   assert.equal(r.isError, true);
-  assert.match(r.data, /Required at page_id/);
-  assert.match(r.data, /Unrecognized key\(s\) in object: 'pageId'/);
+  assert.match(r.data, /at page_id/);
+  assert.match(r.data, /Unrecognized key: "pageId"/);
   const e = await call("edit_page", { page_id: "aB3dE5fG7h", edits: [{ mode: "replace_text", old_text: "a1", new_text: "x", value: 1 }] });
   assert.equal(e.isError, true);
-  assert.match(e.data, /Unrecognized key\(s\) in object: 'value'/);
+  assert.match(e.data, /Unrecognized key: "value"/);
 });
 
-async function listedTools(asServer: (server: McpServer) => McpServer = (s) => s): Promise<unknown> {
+test("every tool advertises the strictness it enforces, including edit items", async () => {
   const docmost = new DocmostClient({ baseUrl: "http://docmost.test", authToken: "t", sessionPath: "unused", readOnly: false });
   const server = new McpServer({ name: "t", version: "0" });
-  registerTools(asServer(server), docmost);
+  registerTools(server, docmost);
   const [a, b] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "t", version: "0" });
   await Promise.all([server.connect(a), client.connect(b)]);
-  return (await client.listTools()).tools;
-}
-
-test("strict input leaves every advertised tool schema unchanged", async () => {
-  // Hands the SDK the raw shape again, as registration worked before strict input.
-  const loose = (server: McpServer) =>
-    Object.create(server, {
-      registerTool: {
-        value: (name: string, config: any, cb: any) =>
-          server.registerTool(name, { ...config, inputSchema: config.inputSchema?.shape ?? config.inputSchema }, cb),
-      },
-    }) as McpServer;
-  const strict = await listedTools();
-  assert.equal((strict as unknown[]).length, 42);
-  assert.deepEqual(strict, await listedTools(loose));
+  const tools = (await client.listTools()).tools as Json[];
+  assert.equal(tools.length, 42);
+  for (const tool of tools) {
+    assert.equal((tool.inputSchema as Json).additionalProperties, false, String(tool.name));
+  }
+  const edit = tools.find((t) => t.name === "edit_page")!.inputSchema as any;
+  assert.equal(edit.properties.edits.items.additionalProperties, false);
 });
 
 // A Docmost-shaped page: heading "Status" over a header table, then heading "After".
@@ -348,4 +340,11 @@ test("a failing row edit writes nothing and names the edit; table Markdown point
   const s = await call("edit_page", { page_id: "aB3dE5fG7h", edits: [{ mode: "replace_section", heading: "Status", markdown: "| a |\n| --- |" }] });
   assert.match(s.data, /update_row, insert_row or delete_row/);
   assert.equal(writes.length, 0);
+});
+
+test("id arguments accept any 8-4-4-4-12 hex id, as with zod 3", async () => {
+  const { call } = await connect(() => ({ id: "x" }));
+  const r = await call("get_attachment_info", { attachment_id: "01a22756-6581-913f-1c37-fef1f69e8941" });
+  assert.notEqual(r.isError, true, String(r.data));
+  assert.equal((await call("get_attachment_info", { attachment_id: "not-a-uuid" })).isError, true);
 });
