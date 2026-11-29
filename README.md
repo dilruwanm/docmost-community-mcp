@@ -1,26 +1,91 @@
 # docmost-community-mcp
 
-Model Context Protocol server for self-hosted [Docmost](https://docmost.com) **Community / Open Source Edition**.
+[![npm version](https://img.shields.io/npm/v/docmost-community-mcp)](https://www.npmjs.com/package/docmost-community-mcp)
+[![npm downloads](https://img.shields.io/npm/dw/docmost-community-mcp)](https://www.npmjs.com/package/docmost-community-mcp)
+[![License: MIT](https://img.shields.io/npm/l/docmost-community-mcp)](LICENSE)
+[![Node](https://img.shields.io/node/v/docmost-community-mcp)](package.json)
+
+Model Context Protocol (MCP) server for self-hosted [Docmost](https://docmost.com) **Community / Open Source Edition**. Lets Claude, Cursor or any MCP client search, read, write and organize your wiki.
+
+Docmost's official MCP server and API keys are Enterprise-only. This server talks to the same internal HTTP API the Docmost web app uses, so it works on the free edition.
 
 Source: [github.com/dilruwanm/docmost-community-mcp](https://github.com/dilruwanm/docmost-community-mcp)
 
-Official Docmost MCP and API keys are Enterprise-only. This server talks to the same internal HTTP API the Docmost web app uses, so you can search, read, write, and organize a CE wiki from Cursor, Claude, or any MCP client.
+## Quick start
 
-Requires **Docmost v0.71+** for Markdown body writes. Latest verified target is **v0.96.0**.
+You need Docmost **v0.71+** (verified on **v0.96.0**), Node.js **20+**, and a Docmost user for the AI to sign in as. A dedicated user is best: the AI can do anything that user can.
 
-## Install
+**Claude Code:**
 
 ```bash
-npx -y docmost-community-mcp
+claude mcp add docmost --env DOCMOST_URL=https://docs.example.com --env DOCMOST_EMAIL=you@example.com --env DOCMOST_PASSWORD=your-password -- npx -y docmost-community-mcp
 ```
 
-From source:
+**Cursor, Claude Desktop and other clients:** add this to the client's MCP config (for Cursor, `.cursor/mcp.json` or `~/.cursor/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "docmost": {
+      "command": "npx",
+      "args": ["-y", "docmost-community-mcp"],
+      "env": {
+        "DOCMOST_URL": "https://docs.example.com",
+        "DOCMOST_EMAIL": "you@example.com",
+        "DOCMOST_PASSWORD": "your-password"
+      }
+    }
+  }
+}
+```
+
+Restart the client, then ask something like "list my Docmost spaces". To let the AI read but never change anything, add `DOCMOST_READ_ONLY=true`. All settings are under [Environment](#environment).
+
+## What you can ask it
+
+- "Find our onboarding checklist and summarize it."
+- "In the Release 2.4 page, set Alpha's State to Done in the Status table."
+- "Add a Risks section under Plan with these three points."
+- "Move every page under Drafts into the Archive space."
+- "Show the open comments on the Q3 roadmap and reply to the question about dates."
+- "Export the Engineering space as Markdown."
+
+## Compatibility
+
+| | |
+|---|---|
+| Docmost | Community / Open Source Edition, **v0.71+** for page writes; verified on **v0.96.0**. Older servers can read, and writes fail with a clear error. |
+| Node.js | 20 or newer |
+| MCP clients | Any client that runs stdio servers. Setups above for Claude Code, Claude Desktop and Cursor. |
+| Transport | stdio |
+
+This server uses Docmost's internal HTTP API (the one its web app uses), not a documented public API. A Docmost upgrade can change it; if a tool breaks after an upgrade, please [open an issue](https://github.com/dilruwanm/docmost-community-mcp/issues) with your Docmost version.
+
+## Install from source
 
 ```bash
 git clone https://github.com/dilruwanm/docmost-community-mcp.git
 cd docmost-community-mcp
 npm install
 npm run build
+```
+
+Then point your client at the build instead of `npx`:
+
+```json
+{
+  "mcpServers": {
+    "docmost": {
+      "command": "node",
+      "args": ["/absolute/path/to/docmost-community-mcp/dist/index.js"],
+      "env": {
+        "DOCMOST_URL": "https://docs.example.com",
+        "DOCMOST_EMAIL": "you@example.com",
+        "DOCMOST_PASSWORD": "your-password"
+      }
+    }
+  }
+}
 ```
 
 ## What you get
@@ -115,51 +180,25 @@ Email/password is preferred. The JWT is cached under `~/.docmost-community-mcp/s
 
 Use a dedicated Docmost user. Do not commit credentials.
 
-## Cursor
+## Security
 
-Add to `.cursor/mcp.json` or `~/.cursor/mcp.json`:
+- **The AI acts as the Docmost user you configure,** with all of that user's permissions. Use a dedicated user, and give it only the spaces and role it needs.
+- `DOCMOST_READ_ONLY=true` refuses every tool that changes content. `DOCMOST_TOOLSETS` hides whole tool groups.
+- The login session (a JWT) is cached in `~/.docmost-community-mcp/session.json`, or `DOCMOST_SESSION_PATH`. Treat that file like a password.
+- Keep credentials in your client's MCP config or environment, never in a repository.
+- To report a vulnerability, see [SECURITY.md](SECURITY.md). Please don't open a public issue for it.
 
-```json
-{
-  "mcpServers": {
-    "docmost": {
-      "command": "npx",
-      "args": ["-y", "docmost-community-mcp"],
-      "env": {
-        "DOCMOST_URL": "https://docs.example.com",
-        "DOCMOST_EMAIL": "you@example.com",
-        "DOCMOST_PASSWORD": "your-password"
-      }
-    }
-  }
-}
-```
+## Troubleshooting
 
-From a local clone:
-
-```json
-{
-  "mcpServers": {
-    "docmost": {
-      "command": "node",
-      "args": ["/absolute/path/to/docmost-community-mcp/dist/index.js"],
-      "env": {
-        "DOCMOST_URL": "https://docs.example.com",
-        "DOCMOST_EMAIL": "you@example.com",
-        "DOCMOST_PASSWORD": "your-password"
-      }
-    }
-  }
-}
-```
-
-## Claude Desktop / Claude Code
-
-Same `mcpServers` block as above. Claude Code:
-
-```bash
-claude mcp add docmost --env DOCMOST_URL=https://docs.example.com --env DOCMOST_EMAIL=you@example.com --env DOCMOST_PASSWORD=secret -- npx -y docmost-community-mcp
-```
+| Symptom | Fix |
+|---|---|
+| "This account requires MFA" | The login here can't complete MFA. Sign in to Docmost in a browser, copy the `authToken` cookie, and set `DOCMOST_AUTH_TOKEN` instead of email and password. |
+| "Saved session is missing or expired" | With `DOCMOST_AUTH_TOKEN`, the token has expired: copy a fresh one. With email and password, the session is refreshed on its own; check the password is still right. |
+| "This Docmost build is too old for in-place Markdown writes" | Upgrade Docmost to v0.71 or newer. Reading works on older versions. |
+| `search_attachments` returns 403 | Attachment search is a Docmost Enterprise feature. |
+| `Unrecognized key: "pageId"` | The AI guessed an argument name. The error names the wrong key; the right one is in the tool's schema (here `page_id`). Most clients retry on their own. |
+| A table gains an empty header row after an edit | Fixed in 1.2.0. Update to the latest version; the next save repairs an affected table. |
+| The client can't start `npx` on Windows | Use `"command": "cmd"` with `"args": ["/c", "npx", "-y", "docmost-community-mcp"]`. |
 
 ## Design notes
 
@@ -176,6 +215,10 @@ claude mcp add docmost --env DOCMOST_URL=https://docs.example.com --env DOCMOST_
 - Every tool rejects unknown argument names, and the error names them (for example `pageId` instead of `page_id`).
 - `search_attachments` is Enterprise-only; Community hosts get a clear 403 message.
 - Export tools write a zip or a single `.md`/`.html` file to `output_path` or a temp file and return the path.
+
+## Contributing
+
+Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md); for questions, use [Discussions](https://github.com/dilruwanm/docmost-community-mcp/discussions). Release notes are in the [CHANGELOG](CHANGELOG.md).
 
 ## License
 

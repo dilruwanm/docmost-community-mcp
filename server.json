@@ -1,0 +1,27 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.dilruwanm/docmost-community-mcp",
+  "title": "Docmost Community",
+  "description": "MCP server for self-hosted Docmost Community Edition: search, read, edit and organize wiki pages",
+  "repository": {
+    "url": "https://github.com/dilruwanm/docmost-community-mcp",
+    "source": "github"
+  },
+  "version": "1.2.1",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "docmost-community-mcp",
+      "version": "1.2.1",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        { "name": "DOCMOST_URL", "description": "Docmost instance URL, e.g. https://docs.example.com", "isRequired": true, "format": "string" },
+        { "name": "DOCMOST_EMAIL", "description": "Docmost login email (or use DOCMOST_AUTH_TOKEN)", "isRequired": false, "format": "string" },
+        { "name": "DOCMOST_PASSWORD", "description": "Docmost login password", "isRequired": false, "isSecret": true, "format": "string" },
+        { "name": "DOCMOST_AUTH_TOKEN", "description": "authToken cookie from the browser, for MFA accounts", "isRequired": false, "isSecret": true, "format": "string" },
+        { "name": "DOCMOST_READ_ONLY", "description": "true to allow only search and read tools", "isRequired": false, "format": "boolean" },
+        { "name": "DOCMOST_TOOLSETS", "description": "Comma list of tool groups to expose, e.g. pages,comments", "isRequired": false, "format": "string" }
+      ]
+    }
+  ]
+}

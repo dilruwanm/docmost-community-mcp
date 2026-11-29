@@ -1,6 +1,7 @@
 {
   "name": "docmost-community-mcp",
-  "version": "1.2.0",
+  "version": "1.2.1",
+  "mcpName": "io.github.dilruwanm/docmost-community-mcp",
   "description": "Model Context Protocol server for self-hosted Docmost Community Edition",
   "type": "module",
   "bin": {
@@ -29,7 +30,12 @@
     "mcp",
     "model-context-protocol",
     "wiki",
-    "community-edition"
+    "community-edition",
+    "mcp-server",
+    "claude",
+    "cursor",
+    "knowledge-base",
+    "self-hosted"
   ],
   "license": "MIT",
   "author": "dilruwanm",
@@ -46,7 +52,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.2.1",
