@@ -5,6 +5,9 @@ import {
   compareSemver,
   applyEdits,
   deleteSection,
+  deleteRow,
+  insertRow,
+  updateRow,
   exportFileName,
   findSection,
   fixMarkdownTables,
@@ -332,4 +335,62 @@ test("fixMarkdownTables fixes every table and leaves correct, fenced and all-bla
     assert.equal(fixMarkdownTables(md), md);
   }
   assert.equal(fixMarkdownTables("|  |  |\n| :--- | :---: |\n| a | b |"), "| a | b |\n| :--- | :---: |");
+});
+
+const h = (level: number, text: string): Json => ({ type: "heading", attrs: { level }, content: [{ type: "text", text }] });
+const p = (text: string): Json => ({ type: "paragraph", content: [{ type: "text", text }] });
+const rowsOf = (d: Json, i: number) => proseMirrorToMarkdown({ type: "doc", content: [(d.content as Json[])[i]] }).split("\n");
+const pageWithTable = (): Json => ({ type: "doc", content: [h(2, "Status"), table(STATUS), h(2, "After"), p("tail")] });
+
+test("updateRow changes only the named cells, keeping cell attrs and paragraph ids", () => {
+  const before = pageWithTable();
+  const after = updateRow(before, "Alpha", { values: { " state ": "**Done**" } });
+  assert.deepEqual(rowsOf(after, 1), ["| Name | Owner | State |", "| --- | --- | --- |", "| Alpha | Ann | **Done** |", "| Beta | Bob | Done |"]);
+  const cell = ((after.content as Json[])[1]!.content as Json[])[1]!.content as Json[];
+  assert.deepEqual(cell[2]!.attrs, { dir: "auto", colspan: 1, rowspan: 1 });
+  assert.equal(((cell[2]!.content as Json[])[0]!.attrs as Json).id, "p1x2");
+  const untouched = (d: Json) => [(d.content as Json[])[0], (d.content as Json[])[2], (d.content as Json[])[3], ((d.content as Json[])[1]!.content as Json[])[2]];
+  assert.deepEqual(untouched(after), untouched(before));
+  assert.deepEqual(before, pageWithTable(), "input is not mutated");
+  assert.deepEqual(rowsOf(updateRow(before, "Beta", { cells: ["Beta", "Bo", ""] }), 1)[3], "| Beta | Bo |  |");
+});
+
+test("insertRow adds a body row after a matched row or at the end; deleteRow removes one", () => {
+  const d = pageWithTable();
+  assert.deepEqual(rowsOf(insertRow(d, ["Gamma", "Gil", "Open"], "Alpha"), 1).slice(2), ["| Alpha | Ann | Open |", "| Gamma | Gil | Open |", "| Beta | Bob | Done |"]);
+  assert.deepEqual(rowsOf(insertRow(d, ["Gamma", "Gil", "Open"]), 1).slice(4), ["| Gamma | Gil | Open |"]);
+  const added = ((insertRow(d, ["G", "g", "o"]).content as Json[])[1]!.content as Json[])[3]!;
+  assert.deepEqual((added.content as Json[]).map((c) => c.type), ["tableCell", "tableCell", "tableCell"]);
+  assert.match(String((((added.content as Json[])[0]!.content as Json[])[0]!.attrs as Json).id), /^[a-z]{12}$/);
+  assert.deepEqual(rowsOf(deleteRow(d, "Beta"), 1), ["| Name | Owner | State |", "| --- | --- | --- |", "| Alpha | Ann | Open |"]);
+});
+
+test("heading picks the table when two tables share a first-cell value", () => {
+  const d: Json = { type: "doc", content: [h(2, "Q1"), table(STATUS), h(2, "Q2"), table(STATUS)] };
+  assert.throws(() => deleteRow(d, "Alpha"), /matches 2 rows.*"Q1", "Q2".*heading/);
+  const after = deleteRow(d, "Alpha", "Q2");
+  assert.equal(rowsOf(after, 1).length, 4);
+  assert.equal(rowsOf(after, 3).length, 3);
+  assert.throws(() => insertRow(d, ["a", "b", "c"]), /2 tables.*heading or after_row/);
+});
+
+test("row edits refuse anything ambiguous or unrepresentable", () => {
+  const d = pageWithTable();
+  assert.throws(() => updateRow(d, "Gamma", { values: { State: "x" } }), /Row "Gamma" not found.*"Alpha", "Beta"/);
+  assert.throws(() => updateRow(d, "Name", { values: { State: "x" } }), /not found/, "header rows never match");
+  assert.throws(() => updateRow(d, "Alpha", { values: { Status: "x" } }), /Unknown column "Status".*"Name", "Owner", "State"/);
+  assert.throws(() => updateRow(d, "Alpha", { cells: ["a", "b"] }), /3 cells.*got 2/);
+  assert.throws(() => insertRow(d, ["a", "b", "c", "d"]), /3 cells.*got 4/);
+  assert.throws(() => updateRow(d, "Alpha", { values: { State: "a\nb" } }), /one line/);
+  assert.throws(() => updateRow(d, "Alpha", {}), /values or cells/);
+  assert.throws(() => updateRow(d, "Alpha", { values: { State: "x" }, cells: ["a", "b", "c"] }), /values or cells/);
+  const twin: Json = { type: "doc", content: [table([["State", "state"], ["a", "b"]])] };
+  assert.throws(() => updateRow(twin, "a", { values: { STATE: "x" } }), /matches 2 columns/);
+  const headerless: Json = { type: "doc", content: [table([["a", "b"], ["c", "d"]], false)] };
+  assert.throws(() => updateRow(headerless, "a", { values: { x: "1" } }), /no header row.*cells/);
+  assert.deepEqual(rowsOf(updateRow(headerless, "a", { cells: ["a", "z"] }), 0)[0], "| a | z |");
+  const merged = pageWithTable();
+  (((merged.content as Json[])[1]!.content as Json[])[1]!.content as Json[])[0]!.attrs = { colspan: 2, rowspan: 1 };
+  assert.throws(() => deleteRow(merged, "Beta"), /merged cells/);
+  assert.throws(() => deleteRow({ type: "doc", content: [p("no table")] }, "x"), /no tables/);
 });
