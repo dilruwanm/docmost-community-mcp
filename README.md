@@ -4,6 +4,7 @@
 [![npm downloads](https://img.shields.io/npm/dw/docmost-community-mcp)](https://www.npmjs.com/package/docmost-community-mcp)
 [![License: MIT](https://img.shields.io/npm/l/docmost-community-mcp)](LICENSE)
 [![Node](https://img.shields.io/node/v/docmost-community-mcp)](package.json)
+[![docmost-community-mcp MCP server](https://glama.ai/mcp/servers/dilruwanm/docmost-community-mcp/badges/score.svg)](https://glama.ai/mcp/servers/dilruwanm/docmost-community-mcp)
 
 Model Context Protocol (MCP) server for self-hosted [Docmost](https://docmost.com) **Community / Open Source Edition**. Lets Claude, Cursor or any MCP client search, read, write and organize your wiki.
 
