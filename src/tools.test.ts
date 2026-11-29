@@ -270,3 +270,23 @@ test("strict input leaves every advertised tool schema unchanged", async () => {
   assert.equal((strict as unknown[]).length, 42);
   assert.deepEqual(strict, await listedTools(loose));
 });
+
+// A Docmost-shaped page: heading "Status" over a header table, then heading "After".
+function tablePage(): Json {
+  const cell = (type: string, text: string) => ({ type, attrs: { colspan: 1, rowspan: 1 }, content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+  const row = (type: string, cells: string[]) => ({ type: "tableRow", content: cells.map((t) => cell(type, t)) });
+  return {
+    type: "doc",
+    content: [
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Status" }] },
+      { type: "table", content: [row("tableHeader", ["Name", "Owner", "State"]), row("tableCell", ["Alpha", "Ann", "Open"]), row("tableCell", ["Beta", "Bob", "Done"])] },
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "After" }] },
+    ],
+  };
+}
+
+test("get_page heading returns tables as GFM tables", async () => {
+  const { call } = await connect(() => ({ id: "0192f1a2-3b4c-7d5e-8f60-123456789abc", slugId: "aB3dE5fG7h", title: "T", updatedAt: "u", content: tablePage() }));
+  const { data } = await call("get_page", { page_id: "aB3dE5fG7h", heading: "Status" });
+  assert.equal(data.content, "## Status\n\n| Name | Owner | State |\n| --- | --- | --- |\n| Alpha | Ann | Open |\n| Beta | Bob | Done |");
+});

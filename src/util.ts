@@ -628,7 +628,26 @@ function renderPm(value: unknown): string {
     const joiner = node.type === "doc" ? "\n\n" : "\n";
     return children.map((child) => renderPm(child)).filter(Boolean).join(joiner);
   }
+  if (node.type === "table") {
+    // GFM has no headerless table, so the first row is always the header line.
+    const rows = children.map((row) => `| ${kids(row).map(cellMarkdown).join(" | ")} |`);
+    rows.splice(1, 0, `|${" --- |".repeat(kids(children[0]).length)}`);
+    return children.length ? rows.join("\n") : "";
+  }
   return children.map((child) => renderPm(child)).join("");
+}
+
+function kids(node: unknown): unknown[] {
+  const content = (node as Json | undefined)?.content;
+  return Array.isArray(content) ? content : [];
+}
+
+function cellMarkdown(cell: unknown): string {
+  return kids(cell)
+    .map((block) => listItemMarkdown(block))
+    .filter(Boolean)
+    .join("<br>")
+    .replace(/\|/g, "\\|");
 }
 
 function listItemMarkdown(item: unknown): string {

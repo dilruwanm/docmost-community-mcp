@@ -270,3 +270,38 @@ test("generatePosition returns a 5-12 character key", () => {
   assert.ok(after.length >= 5 && after.length <= 12);
   assert.notEqual(first, after);
 });
+
+// A Docmost-shaped table: first row of tableHeader cells unless header=false.
+function table(rows: string[][], header = true): Json {
+  return {
+    type: "table",
+    attrs: { dir: "auto" },
+    content: rows.map((cells, r) => ({
+      type: "tableRow",
+      attrs: { dir: "auto" },
+      content: cells.map((text, c) => ({
+        type: r === 0 && header ? "tableHeader" : "tableCell",
+        attrs: { dir: "auto", colspan: 1, rowspan: 1 },
+        content: [{ type: "paragraph", attrs: { id: `p${r}x${c}`, dir: "auto", indent: 0 }, ...(text ? { content: [{ type: "text", text }] } : {}) }],
+      })),
+    })),
+  };
+}
+
+const STATUS = [["Name", "Owner", "State"], ["Alpha", "Ann", "Open"], ["Beta", "Bob", "Done"]];
+
+test("proseMirrorToMarkdown renders tables as GFM, header row first", () => {
+  assert.equal(
+    proseMirrorToMarkdown({ type: "doc", content: [table(STATUS)] }),
+    "| Name | Owner | State |\n| --- | --- | --- |\n| Alpha | Ann | Open |\n| Beta | Bob | Done |",
+  );
+});
+
+test("table cells escape pipes, join paragraphs with <br>, keep blank and headerless rows visible", () => {
+  const t = table([["a|b", "c"], ["", "d"]], false);
+  ((t.content as Json[])[0]!.content as Json[])[1]!.content = [
+    { type: "paragraph", content: [{ type: "text", text: "c1" }] },
+    { type: "paragraph", content: [{ type: "text", text: "c2" }] },
+  ];
+  assert.equal(proseMirrorToMarkdown(t), "| a\\|b | c1<br>c2 |\n| --- | --- |\n|  | d |");
+});
