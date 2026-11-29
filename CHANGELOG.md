@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-11-29
+
+No code changes.
+
+### Added
+
+- `mcpName` in `package.json` and a `server.json`, for listing in the official MCP Registry as `io.github.dilruwanm/docmost-community-mcp`.
+- README: quick start near the top, example prompts, compatibility, security and troubleshooting sections. `SECURITY.md`, `CONTRIBUTING.md` and a bug report form.
+
 ## [1.2.0] - 2026-11-29
 
 ### Fixed
@@ -71,6 +80,7 @@ The tool list is essentially unchanged in size: the MCP SDK adds about 2.1 KB of
 
 - Initial public release: MCP server for self-hosted Docmost Community Edition with page, space, comment, search, attachment, label and space-member tools.
 
+[1.2.1]: https://github.com/dilruwanm/docmost-community-mcp/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/dilruwanm/docmost-community-mcp/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/dilruwanm/docmost-community-mcp/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/dilruwanm/docmost-community-mcp/compare/v1.0.0...v1.0.1
