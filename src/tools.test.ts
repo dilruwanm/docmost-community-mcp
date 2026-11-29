@@ -235,3 +235,117 @@ test("DOCMOST_TOOLSETS is parsed, case-insensitive, and rejects unknown names", 
     process.env = saved;
   }
 });
+
+test("unknown argument names are reported, not dropped", async () => {
+  const { call } = await connect();
+  const r = await call("get_page", { pageId: "aB3dE5fG7h" });
+  assert.equal(r.isError, true);
+  assert.match(r.data, /Required at page_id/);
+  assert.match(r.data, /Unrecognized key\(s\) in object: 'pageId'/);
+  const e = await call("edit_page", { page_id: "aB3dE5fG7h", edits: [{ mode: "replace_text", old_text: "a1", new_text: "x", value: 1 }] });
+  assert.equal(e.isError, true);
+  assert.match(e.data, /Unrecognized key\(s\) in object: 'value'/);
+});
+
+async function listedTools(asServer: (server: McpServer) => McpServer = (s) => s): Promise<unknown> {
+  const docmost = new DocmostClient({ baseUrl: "http://docmost.test", authToken: "t", sessionPath: "unused", readOnly: false });
+  const server = new McpServer({ name: "t", version: "0" });
+  registerTools(asServer(server), docmost);
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "t", version: "0" });
+  await Promise.all([server.connect(a), client.connect(b)]);
+  return (await client.listTools()).tools;
+}
+
+test("strict input leaves every advertised tool schema unchanged", async () => {
+  // Hands the SDK the raw shape again, as registration worked before strict input.
+  const loose = (server: McpServer) =>
+    Object.create(server, {
+      registerTool: {
+        value: (name: string, config: any, cb: any) =>
+          server.registerTool(name, { ...config, inputSchema: config.inputSchema?.shape ?? config.inputSchema }, cb),
+      },
+    }) as McpServer;
+  const strict = await listedTools();
+  assert.equal((strict as unknown[]).length, 42);
+  assert.deepEqual(strict, await listedTools(loose));
+});
+
+// A Docmost-shaped page: heading "Status" over a header table, then heading "After".
+function tablePage(): Json {
+  const cell = (type: string, text: string) => ({ type, attrs: { colspan: 1, rowspan: 1 }, content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+  const row = (type: string, cells: string[]) => ({ type: "tableRow", content: cells.map((t) => cell(type, t)) });
+  return {
+    type: "doc",
+    content: [
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Status" }] },
+      { type: "table", content: [row("tableHeader", ["Name", "Owner", "State"]), row("tableCell", ["Alpha", "Ann", "Open"]), row("tableCell", ["Beta", "Bob", "Done"])] },
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "After" }] },
+    ],
+  };
+}
+
+test("get_page heading returns tables as GFM tables", async () => {
+  const { call } = await connect(() => ({ id: "0192f1a2-3b4c-7d5e-8f60-123456789abc", slugId: "aB3dE5fG7h", title: "T", updatedAt: "u", content: tablePage() }));
+  const { data } = await call("get_page", { page_id: "aB3dE5fG7h", heading: "Status" });
+  assert.equal(data.content, "## Status\n\n| Name | Owner | State |\n| --- | --- | --- |\n| Alpha | Ann | Open |\n| Beta | Bob | Done |");
+});
+
+test("get_page repairs the server's Markdown table header, and only server Markdown", async () => {
+  const broken = "|     |     |\n| --- | --- |\n| Name | State |\n| Alpha | Open |";
+  const { call } = await connect((_path, body) => ({
+    id: "0192f1a2-3b4c-7d5e-8f60-123456789abc", slugId: "aB3dE5fG7h", title: "T", updatedAt: "u",
+    content: body?.format === "json" ? tablePage() : broken,
+  }));
+  assert.equal((await call("get_page", { page_id: "aB3dE5fG7h" })).data.content, "| Name | State |\n| --- | --- |\n| Alpha | Open |");
+  assert.equal((await call("get_page", { page_id: "aB3dE5fG7h", max_chars: 14 })).data.content, "| Name | State");
+  assert.equal((await call("get_page", { page_id: "aB3dE5fG7h", format: "html" })).data.content, broken);
+  assert.deepEqual((await call("get_page", { page_id: "aB3dE5fG7h", format: "json" })).data.content, tablePage());
+});
+
+test("edit_page row modes apply in order and write once", async () => {
+  const writes: Json[] = [];
+  const { call } = await connect((path, body) => {
+    if (path === "/pages/update") {
+      writes.push(body);
+    }
+    return { id: "0192f1a2-3b4c-7d5e-8f60-123456789abc", slugId: "aB3dE5fG7h", title: "T", updatedAt: "u", content: tablePage() };
+  });
+  const { data } = await call("edit_page", {
+    page_id: "aB3dE5fG7h",
+    edits: [
+      { mode: "update_row", row: "Alpha", values: { state: "Done" } },
+      { mode: "insert_row", after_row: "Alpha", cells: ["Gamma", "Gil", "Open"] },
+      { mode: "delete_row", row: "Beta", heading: "Status" },
+    ],
+  });
+  assert.deepEqual(data.edits, [
+    { mode: "update_row", row: "Alpha" },
+    { mode: "insert_row", after_row: "Alpha" },
+    { mode: "delete_row", row: "Beta" },
+  ]);
+  assert.equal(writes.length, 1);
+  assert.equal(
+    proseMirrorToMarkdown(writes[0]!.content),
+    "## Status\n\n| Name | Owner | State |\n| --- | --- | --- |\n| Alpha | Ann | Done |\n| Gamma | Gil | Open |\n\n## After",
+  );
+});
+
+test("a failing row edit writes nothing and names the edit; table Markdown points to the row modes", async () => {
+  const writes: Json[] = [];
+  const { call } = await connect((path, body) => {
+    if (path === "/pages/update") {
+      writes.push(body);
+    }
+    return { id: "0192f1a2-3b4c-7d5e-8f60-123456789abc", slugId: "aB3dE5fG7h", title: "T", updatedAt: "u", content: tablePage() };
+  });
+  const r = await call("edit_page", {
+    page_id: "aB3dE5fG7h",
+    edits: [{ mode: "delete_row", row: "Alpha" }, { mode: "update_row", row: "Nope", cells: ["a", "b", "c"] }],
+  });
+  assert.equal(r.isError, true);
+  assert.match(r.data, /Edit #2 \(update_row\) failed, nothing was written: Row "Nope" not found/);
+  const s = await call("edit_page", { page_id: "aB3dE5fG7h", edits: [{ mode: "replace_section", heading: "Status", markdown: "| a |\n| --- |" }] });
+  assert.match(s.data, /update_row, insert_row or delete_row/);
+  assert.equal(writes.length, 0);
+});

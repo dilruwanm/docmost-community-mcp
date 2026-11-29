@@ -441,7 +441,7 @@ function markdownToBlocks(markdown: string): Json[] {
       const hit = UNSUPPORTED.find(([, re]) => re.test(line));
       if (hit) {
         throw new DocmostError(
-          `Unsupported Markdown: ${hit[0]} (line ${i + 1}). Section edits support headings, paragraphs, one-level bullet and numbered lists, fenced code, and bold, italic, code and links. Use replace_text to change text inside existing rich content.`,
+          `Unsupported Markdown: ${hit[0]} (line ${i + 1}). Section edits support headings, paragraphs, one-level bullet and numbered lists, fenced code, and bold, italic, code and links. Use replace_text to change text inside existing rich content${hit[0] === "table" ? ", and update_row, insert_row or delete_row to change table rows" : ""}.`,
         );
       }
     }
@@ -470,6 +470,168 @@ function editBlocks(
   const next = structuredClone(doc);
   const [at, remove, add] = change(findSection(next, heading), topLevel(next));
   topLevel(next).splice(at, remove, ...add);
+  return next;
+}
+
+type TableRef = { table: Json; section: string };
+
+const squash = (s: string) => s.trim().replace(/\s+/g, " ");
+const isHeaderRow = (row: unknown) => kids(row).length > 0 && kids(row).every((c) => (c as Json).type === "tableHeader");
+
+// shortcut: only top-level tables are reachable, not ones inside callouts or columns; upgrade if agents need them.
+function tablesInScope(doc: Json, heading?: string): TableRef[] {
+  const blocks = topLevel(doc);
+  const { start, end } = heading ? findSection(doc, heading) : { start: 0, end: blocks.length };
+  const found: TableRef[] = [];
+  let section = "top of page";
+  blocks.forEach((block, i) => {
+    if (headingLevel(block)) {
+      section = squash(nodeText(block));
+    }
+    if (i >= start && i < end && block.type === "table") {
+      found.push({ table: block, section });
+    }
+  });
+  if (found.length === 0) {
+    throw new DocmostError(heading ? `There are no tables in section "${heading}".` : "There are no tables on this page.");
+  }
+  return found;
+}
+
+// shortcut: tables with merged cells are refused, because a row then has no fixed column count.
+function columns(ref: TableRef): number {
+  const rows = kids(ref.table);
+  const merged = rows.some((r) => kids(r).some((c) => {
+    const attrs = ((c as Json).attrs as Json | undefined) ?? {};
+    return Number(attrs.colspan ?? 1) > 1 || Number(attrs.rowspan ?? 1) > 1;
+  }));
+  if (merged) {
+    throw new DocmostError(`The table under "${ref.section}" has merged cells; row edits only work on plain tables. Use replace_text for single cells.`);
+  }
+  return kids(rows[0]).length;
+}
+
+// Rows are matched by their first cell's text; header rows never match.
+function findRow(tables: TableRef[], row: string): { ref: TableRef; index: number } {
+  const hits: { ref: TableRef; index: number }[] = [];
+  const seen: string[] = [];
+  for (const ref of tables) {
+    kids(ref.table).forEach((r, index) => {
+      if (isHeaderRow(r)) {
+        return;
+      }
+      const first = squash(nodeText(kids(r)[0]));
+      seen.push(`"${first}"`);
+      if (first === squash(row)) {
+        hits.push({ ref, index });
+      }
+    });
+  }
+  if (hits.length === 0) {
+    throw new DocmostError(`Row "${row}" not found. Rows are matched by their first cell (case-sensitive): ${seen.slice(0, 10).join(", ") || "no body rows"}.`);
+  }
+  if (hits.length > 1) {
+    const where = hits.map((hit) => `"${hit.ref.section}"`).join(", ");
+    throw new DocmostError(`Row "${row}" matches ${hits.length} rows (tables under ${where}). Pass heading to pick one table.`);
+  }
+  return hits[0] as { ref: TableRef; index: number };
+}
+
+function cellParagraph(value: string): Json {
+  if (/[\r\n]/.test(value)) {
+    throw new DocmostError(`Cell values must be one line: "${value.slice(0, 40)}"`);
+  }
+  const content = inlineNodes(value);
+  return { type: "paragraph", attrs: { id: randomId() }, ...(content.length ? { content } : {}) };
+}
+
+function checkCells(ref: TableRef, cells: string[]): void {
+  const width = columns(ref);
+  if (cells.length !== width) {
+    throw new DocmostError(`The table under "${ref.section}" has ${width} cells per row; got ${cells.length}.`);
+  }
+}
+
+// Keeps the cell's attrs and its first paragraph's id, so only the text changes.
+function setCell(cell: Json, value: string): void {
+  const paragraph = cellParagraph(value);
+  const old = kids(cell)[0] as Json | undefined;
+  if (old?.type === "paragraph" && old.attrs) {
+    paragraph.attrs = old.attrs;
+  }
+  cell.content = [paragraph];
+}
+
+export type RowChange = { values?: Record<string, string>; cells?: string[] };
+
+// values names columns by header text (case-insensitive); cells replaces every cell in order.
+export function updateRow(doc: Json, row: string, change: RowChange, heading?: string): Json {
+  if ((change.values === undefined) === (change.cells === undefined)) {
+    throw new DocmostError("update_row needs values or cells, not both: values sets cells by column header, cells replaces every cell");
+  }
+  const next = structuredClone(doc);
+  const { ref, index } = findRow(tablesInScope(next, heading), row);
+  columns(ref);
+  const target = kids(kids(ref.table)[index]) as Json[];
+  if (change.cells) {
+    checkCells(ref, change.cells);
+    change.cells.forEach((value, i) => setCell(target[i] as Json, value));
+    return next;
+  }
+  const head = kids(ref.table)[0];
+  if (!isHeaderRow(head)) {
+    throw new DocmostError(`The table under "${ref.section}" has no header row, so columns have no names; use cells.`);
+  }
+  const names = kids(head).map((c) => squash(nodeText(c)));
+  for (const [key, value] of Object.entries(change.values ?? {})) {
+    const at = names.flatMap((name, i) => (norm(name) === norm(key) ? [i] : []));
+    if (at.length !== 1) {
+      throw new DocmostError(at.length
+        ? `Column "${key}" matches ${at.length} columns; use cells.`
+        : `Unknown column "${key}". Columns: ${names.map((n) => `"${n}"`).join(", ")}.`);
+    }
+    setCell(target[at[0] as number] as Json, value);
+  }
+  return next;
+}
+
+// After after_row, or at the end of the only table in scope. New cells copy attrs from an existing row.
+export function insertRow(doc: Json, cells: string[], afterRow?: string, heading?: string): Json {
+  const next = structuredClone(doc);
+  const tables = tablesInScope(next, heading);
+  let ref: TableRef;
+  let at: number;
+  if (afterRow !== undefined) {
+    const hit = findRow(tables, afterRow);
+    ref = hit.ref;
+    at = hit.index + 1;
+  } else {
+    if (tables.length > 1) {
+      throw new DocmostError(`There are ${tables.length} tables in scope; pass heading or after_row to pick one.`);
+    }
+    ref = tables[0] as TableRef;
+    at = kids(ref.table).length;
+  }
+  checkCells(ref, cells);
+  const rows = kids(ref.table) as Json[];
+  const template = rows.find((r) => !isHeaderRow(r)) ?? (rows[0] as Json);
+  rows.splice(at, 0, {
+    type: "tableRow",
+    ...(template.attrs ? { attrs: structuredClone(template.attrs) } : {}),
+    content: cells.map((value, i) => ({
+      type: "tableCell",
+      attrs: structuredClone(((kids(template)[i] as Json | undefined)?.attrs as Json | undefined) ?? { colspan: 1, rowspan: 1 }),
+      content: [cellParagraph(value)],
+    })),
+  });
+  return next;
+}
+
+export function deleteRow(doc: Json, row: string, heading?: string): Json {
+  const next = structuredClone(doc);
+  const { ref, index } = findRow(tablesInScope(next, heading), row);
+  columns(ref);
+  kids(ref.table).splice(index, 1);
   return next;
 }
 
@@ -505,13 +667,25 @@ export function deleteSection(doc: Json, heading: string): Json {
 }
 
 export type PageEdit = {
-  mode: "replace_text" | "replace_section" | "insert_after_section" | "insert_in_section" | "delete_section";
+  mode:
+    | "replace_text"
+    | "replace_section"
+    | "insert_after_section"
+    | "insert_in_section"
+    | "delete_section"
+    | "update_row"
+    | "insert_row"
+    | "delete_row";
   old_text?: string;
   new_text?: string;
   replace_all?: boolean;
   heading?: string;
   markdown?: string;
   at?: "start" | "end";
+  row?: string;
+  after_row?: string;
+  values?: Record<string, string>;
+  cells?: string[];
 };
 
 // Applies edits in order, in memory. Any failure throws and names the edit, so the caller writes nothing.
@@ -530,6 +704,24 @@ export function applyEdits(doc: Json, edits: PageEdit[]): { doc: Json; applied: 
         const r = replaceTextInDoc(current, need(edit.old_text, "old_text"), need(edit.new_text, "new_text"), edit.replace_all);
         current = r.doc;
         applied.push({ mode: edit.mode, replaced: r.count });
+        return;
+      }
+      // Row modes take heading only as an optional scope.
+      if (edit.mode === "update_row") {
+        const row = need(edit.row, "row");
+        current = updateRow(current, row, { values: edit.values, cells: edit.cells }, edit.heading);
+        applied.push({ mode: edit.mode, row });
+        return;
+      }
+      if (edit.mode === "insert_row") {
+        current = insertRow(current, need(edit.cells, "cells"), edit.after_row, edit.heading);
+        applied.push({ mode: edit.mode, ...(edit.after_row !== undefined ? { after_row: edit.after_row } : {}) });
+        return;
+      }
+      if (edit.mode === "delete_row") {
+        const row = need(edit.row, "row");
+        current = deleteRow(current, row, edit.heading);
+        applied.push({ mode: edit.mode, row });
         return;
       }
       const heading = need(edit.heading, "heading");
@@ -562,6 +754,39 @@ export function sliceContent(text: string, offset = 0, max = MAX_CONTENT_CHARS):
     total_chars: text.length,
     ...(end < text.length ? { truncated: true, next_offset: end } : {}),
   };
+}
+
+const BLANK_ROW = /^\s*\|(\s*\|)+\s*$/;
+const DELIMITER_ROW = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/;
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+
+// Docmost's Markdown export ignores the tableHeader row and always writes a blank header line, so a
+// read-then-write demotes the real header and stores an empty one. Put the first non-blank row back as
+// the header, dropping blank rows left by earlier round trips.
+// shortcut: a stored table with no header row gains one on write-back (GFM has no headerless tables); fine while Docmost's editor always adds one.
+export function fixMarkdownTables(markdown: string): string {
+  const lines = markdown.split("\n");
+  const out: string[] = [];
+  let fenced = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] as string;
+    if (line.trimStart().startsWith("```")) {
+      fenced = !fenced;
+    }
+    if (!fenced && BLANK_ROW.test(line) && DELIMITER_ROW.test(lines[i + 1] ?? "")) {
+      let first = i + 2;
+      while (BLANK_ROW.test(lines[first] ?? "")) {
+        first += 1;
+      }
+      if (TABLE_ROW.test(lines[first] ?? "")) {
+        out.push(lines[first] as string, lines[i + 1] as string);
+        i = first;
+        continue;
+      }
+    }
+    out.push(line);
+  }
+  return out.join("\n");
 }
 
 export function sectionToMarkdown(doc: Json, range: SectionRange): string {
@@ -628,7 +853,26 @@ function renderPm(value: unknown): string {
     const joiner = node.type === "doc" ? "\n\n" : "\n";
     return children.map((child) => renderPm(child)).filter(Boolean).join(joiner);
   }
+  if (node.type === "table") {
+    // GFM has no headerless table, so the first row is always the header line.
+    const rows = children.map((row) => `| ${kids(row).map(cellMarkdown).join(" | ")} |`);
+    rows.splice(1, 0, `|${" --- |".repeat(kids(children[0]).length)}`);
+    return children.length ? rows.join("\n") : "";
+  }
   return children.map((child) => renderPm(child)).join("");
+}
+
+function kids(node: unknown): unknown[] {
+  const content = (node as Json | undefined)?.content;
+  return Array.isArray(content) ? content : [];
+}
+
+function cellMarkdown(cell: unknown): string {
+  return kids(cell)
+    .map((block) => listItemMarkdown(block))
+    .filter(Boolean)
+    .join("<br>")
+    .replace(/\|/g, "\\|");
 }
 
 function listItemMarkdown(item: unknown): string {

@@ -18,7 +18,7 @@ import {
 } from "./util.js";
 
 export const MIN_WRITE_VERSION = "0.71.0";
-const USER_AGENT = "docmost-community-mcp/1.1.0";
+const USER_AGENT = "docmost-community-mcp/1.2.0";
 
 export type Pagination = {
   limit?: number;

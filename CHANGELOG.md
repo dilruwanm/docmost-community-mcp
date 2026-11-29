@@ -5,6 +5,21 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-11-29
+
+### Fixed
+
+- **Duplicate table header rows.** Docmost's Markdown export ignores a table's header row and always writes a blank header line. Reading a page with `get_page` and writing it back with `update_page` therefore stored an empty header row and demoted the real header to a body row, adding one more row on every round trip. `get_page` now puts the first non-blank row back as the header and drops blank rows left by earlier round trips, so the next save repairs an already-damaged table. Only server Markdown is changed; `format=html`, `format=json` and `export_page` are not affected. Known limit: a table stored without a header row gains one on write-back, because Markdown tables always have a header.
+- **Flattened tables in section reads.** `get_page` with `heading` (and the section text behind `outline` offsets) rendered a table as its cell text run together, for example `NameOwnerStateAlpha…`. Tables now render as Markdown tables.
+
+### Added
+
+- `edit_page` row modes for tables: `update_row` (set cells by column header with `values`, case-insensitive, or replace every cell with `cells`), `insert_row` (after `after_row`, or at the end of the table) and `delete_row`. Rows are matched by their first cell; `heading` optionally limits the search to one section. Untouched rows, cells and blocks are written back unchanged. Tables with merged cells are refused.
+
+### Changed
+
+- **Unknown argument names are rejected.** Every tool already advertised `additionalProperties: false`, but unknown keys were silently dropped, so a guessed name like `pageId` only produced `Required at page_id`. The error now also says `Unrecognized key(s) in object: 'pageId'`. Calls that sent extra, ignored keys (for example `{ "page_id": "…", "foo": 1 }`) now fail with that error; remove the extra keys. The advertised tool schemas are byte-identical to 1.1.0.
+
 ## [1.1.0] - 2026-11-21
 
 ### Added
@@ -56,6 +71,7 @@ The tool list is essentially unchanged in size: the MCP SDK adds about 2.1 KB of
 
 - Initial public release: MCP server for self-hosted Docmost Community Edition with page, space, comment, search, attachment, label and space-member tools.
 
+[1.2.0]: https://github.com/dilruwanm/docmost-community-mcp/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/dilruwanm/docmost-community-mcp/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/dilruwanm/docmost-community-mcp/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/dilruwanm/docmost-community-mcp/releases/tag/v1.0.0
