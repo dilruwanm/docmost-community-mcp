@@ -7,6 +7,7 @@ import {
   deleteSection,
   exportFileName,
   findSection,
+  fixMarkdownTables,
   insertAfterSection,
   insertInSection,
   generatePosition,
@@ -304,4 +305,31 @@ test("table cells escape pipes, join paragraphs with <br>, keep blank and header
     { type: "paragraph", content: [{ type: "text", text: "c2" }] },
   ];
   assert.equal(proseMirrorToMarkdown(t), "| a\\|b | c1<br>c2 |\n| --- | --- |\n|  | d |");
+});
+
+// Captured from Docmost's Markdown export on 2026-11-29: a clean page, and the same page after one round trip.
+const SERVER_CLEAN = "## Status\n\n|     |     |     |\n| --- | --- | --- |\n| Name | Owner | State |\n| Alpha | Ann | Open |\n| Beta | Bob | Done |\n\n## After";
+const SERVER_DAMAGED = "## Status\n\n|     |     |     |\n| --- | --- | --- |\n|     |     |     |\n| Name | Owner | State |\n| Alpha | Ann | Open |\n| Beta | Bob | Done |\n\n## After";
+const FIXED = "## Status\n\n| Name | Owner | State |\n| --- | --- | --- |\n| Alpha | Ann | Open |\n| Beta | Bob | Done |\n\n## After";
+
+test("fixMarkdownTables promotes the real header over Docmost's blank placeholder", () => {
+  assert.equal(fixMarkdownTables(SERVER_CLEAN), FIXED);
+});
+
+test("fixMarkdownTables heals blank rows left by earlier round trips", () => {
+  assert.equal(fixMarkdownTables(SERVER_DAMAGED), FIXED);
+});
+
+test("fixMarkdownTables fixes every table and leaves correct, fenced and all-blank tables byte for byte", () => {
+  assert.equal(fixMarkdownTables(`${SERVER_CLEAN}\n\n${SERVER_DAMAGED}`), `${FIXED}\n\n${FIXED}`);
+  const untouched = [
+    FIXED,
+    "```\n|   |   |\n| --- | --- |\n| a | b |\n```",
+    "|   |   |\n| :-- | --: |\n|   |   |",
+    "text | with | pipes",
+  ];
+  for (const md of untouched) {
+    assert.equal(fixMarkdownTables(md), md);
+  }
+  assert.equal(fixMarkdownTables("|  |  |\n| :--- | :---: |\n| a | b |"), "| a | b |\n| :--- | :---: |");
 });

@@ -564,6 +564,39 @@ export function sliceContent(text: string, offset = 0, max = MAX_CONTENT_CHARS):
   };
 }
 
+const BLANK_ROW = /^\s*\|(\s*\|)+\s*$/;
+const DELIMITER_ROW = /^\s*\|(\s*:?-+:?\s*\|)+\s*$/;
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+
+// Docmost's Markdown export ignores the tableHeader row and always writes a blank header line, so a
+// read-then-write demotes the real header and stores an empty one. Put the first non-blank row back as
+// the header, dropping blank rows left by earlier round trips.
+// shortcut: a stored table with no header row gains one on write-back (GFM has no headerless tables); fine while Docmost's editor always adds one.
+export function fixMarkdownTables(markdown: string): string {
+  const lines = markdown.split("\n");
+  const out: string[] = [];
+  let fenced = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] as string;
+    if (line.trimStart().startsWith("```")) {
+      fenced = !fenced;
+    }
+    if (!fenced && BLANK_ROW.test(line) && DELIMITER_ROW.test(lines[i + 1] ?? "")) {
+      let first = i + 2;
+      while (BLANK_ROW.test(lines[first] ?? "")) {
+        first += 1;
+      }
+      if (TABLE_ROW.test(lines[first] ?? "")) {
+        out.push(lines[first] as string, lines[i + 1] as string);
+        i = first;
+        continue;
+      }
+    }
+    out.push(line);
+  }
+  return out.join("\n");
+}
+
 export function sectionToMarkdown(doc: Json, range: SectionRange): string {
   return proseMirrorToMarkdown({ type: "doc", content: topLevel(doc).slice(range.start, range.end) });
 }

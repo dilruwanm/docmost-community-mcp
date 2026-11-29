@@ -290,3 +290,15 @@ test("get_page heading returns tables as GFM tables", async () => {
   const { data } = await call("get_page", { page_id: "aB3dE5fG7h", heading: "Status" });
   assert.equal(data.content, "## Status\n\n| Name | Owner | State |\n| --- | --- | --- |\n| Alpha | Ann | Open |\n| Beta | Bob | Done |");
 });
+
+test("get_page repairs the server's Markdown table header, and only server Markdown", async () => {
+  const broken = "|     |     |\n| --- | --- |\n| Name | State |\n| Alpha | Open |";
+  const { call } = await connect((_path, body) => ({
+    id: "0192f1a2-3b4c-7d5e-8f60-123456789abc", slugId: "aB3dE5fG7h", title: "T", updatedAt: "u",
+    content: body?.format === "json" ? tablePage() : broken,
+  }));
+  assert.equal((await call("get_page", { page_id: "aB3dE5fG7h" })).data.content, "| Name | State |\n| --- | --- |\n| Alpha | Open |");
+  assert.equal((await call("get_page", { page_id: "aB3dE5fG7h", max_chars: 14 })).data.content, "| Name | State");
+  assert.equal((await call("get_page", { page_id: "aB3dE5fG7h", format: "html" })).data.content, broken);
+  assert.deepEqual((await call("get_page", { page_id: "aB3dE5fG7h", format: "json" })).data.content, tablePage());
+});

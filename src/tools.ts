@@ -8,6 +8,7 @@ import {
   errorResult,
   exportFileName,
   findSection,
+  fixMarkdownTables,
   MAX_CONTENT_CHARS,
   normalizeLabel,
   omit,
@@ -198,6 +199,8 @@ function registerPageTools(server: McpServer, client: DocmostClient): void {
           return { ...pageSummary(page), outline: outline(doc) };
         }
         content = sectionToMarkdown(doc, findSection(doc, String(args.heading)));
+      } else if (format === "markdown" && typeof content === "string") {
+        content = fixMarkdownTables(content);
       }
       let paging: Json = {};
       const paged = args.max_chars !== undefined || args.offset !== undefined;
