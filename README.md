@@ -62,13 +62,32 @@ Page and comment bodies are **Markdown**. `update_page` goes through `POST /api/
 | `insert_in_section` | Adds blocks to a section. `at: "end"` (default) is the end of the section's own body, before any subsection; `at: "start"` is right under the heading. |
 | `insert_after_section` | Adds blocks after the section **and all its subsections**. |
 | `delete_section` | Removes the heading, its body and its subsections. |
+| `update_row` | Changes one table row. `values` sets cells by column header (`{"State": "Done"}`, case-insensitive); `cells` replaces every cell in order. |
+| `insert_row` | Adds a row with `cells`, after the row matched by `after_row`, or at the end of the only table in scope. |
+| `delete_row` | Removes the row matched by `row`. |
+
+How table rows work:
+
+- `row` and `after_row` match a row by the text of its **first cell** (exact, ignoring extra spaces). Header rows never match. No match, or more than one, is an error that lists the candidates. Pass `heading` to search one section only, for example when two tables share a row name.
+- Cell values are one line of text with bold, italic, code and links. The number of `cells` must equal the table's columns. Tables with merged cells, and tables inside callouts or columns, are refused.
+
+```json
+{
+  "page_id": "aB3dE5fG7h",
+  "edits": [
+    { "mode": "update_row", "row": "Alpha", "values": { "State": "Done" } },
+    { "mode": "insert_row", "after_row": "Alpha", "cells": ["Gamma", "Gil", "Open"] },
+    { "mode": "delete_row", "row": "Beta", "heading": "Status" }
+  ]
+}
+```
 
 How sections work:
 
 - `heading` is the heading's text (case-insensitive), or `"## Text"` to pin the level. A missing heading, or a name that matches more than one section, is an error that lists the candidates.
 - A section runs from its heading to the next heading of the same or higher level. Sections are flat: text sitting after a subsection's content belongs to that subsection. To add text to a parent section ahead of its subsections, use `insert_in_section`, not `insert_after_section`.
 - Only top-level headings count; headings inside callouts or tables do not.
-- New `markdown` supports headings, paragraphs, one-level bullet and numbered lists, fenced code, and bold, italic, code and links. Tables, blockquotes, callouts, images, nested or task lists and horizontal rules are refused with an error naming the construct. Use `replace_text` to change text inside existing rich content.
+- New `markdown` supports headings, paragraphs, one-level bullet and numbered lists, fenced code, and bold, italic, code and links. Tables, blockquotes, callouts, images, nested or task lists and horizontal rules are refused with an error naming the construct. Use `replace_text` to change text inside existing rich content, and the row modes to change table rows.
 - `expected_updated_at` (optional) refuses the write if the page changed since that `updatedAt`. There is still a small window between the check and the write.
 
 ## Reading less
@@ -153,6 +172,8 @@ claude mcp add docmost --env DOCMOST_URL=https://docs.example.com --env DOCMOST_
 - `delete_space` requires `confirm: true`. Mutating tools honor `DOCMOST_READ_ONLY`.
 - `list_pages` defaults to recently updated pages. Pass `view=tree` for sidebar-root pages.
 - `edit_page` needs Docmost to accept `format: "json"` on `/api/pages/update`; this was verified on v0.96.0. It writes the whole page body back in one request, so a person typing in the editor at the same moment can still be overwritten (see `expected_updated_at`).
+- Docmost's Markdown export ignores a table's header row and writes a blank header line instead, so writing that Markdown back would demote the real header and add an empty row each time. `get_page` puts the first non-blank row back as the header and drops blank rows left by earlier round trips, so reading and writing a page keeps its tables, and the next save repairs a damaged one. GFM has no headerless tables, so a table stored without a header row gains one on write-back. `export_page` output is not affected.
+- Every tool rejects unknown argument names, and the error names them (for example `pageId` instead of `page_id`).
 - `search_attachments` is Enterprise-only; Community hosts get a clear 403 message.
 - Export tools write a zip or a single `.md`/`.html` file to `output_path` or a temp file and return the path.
 

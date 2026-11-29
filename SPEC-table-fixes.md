@@ -1,6 +1,6 @@
 # Spec: Table fixes, release 1.2.0
 
-Status: APPROVED 2026-11-29. Nothing below is implemented.
+Status: APPROVED 2026-11-29. Implemented on branch `fix/tables` (1.2.0); smoke test passed 2026-11-29.
 
 ## Decisions (confirmed)
 

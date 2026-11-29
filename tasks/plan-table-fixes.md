@@ -36,28 +36,28 @@ pm-tables ──┬── md-header-fix ─────────────�
 ## Task list
 
 ### Phase 1: Foundations
-- [ ] Task 1: `strict-input` (S)
-- [ ] Task 2: `pm-tables` (S)
+- [x] Task 1: `strict-input` (S)
+- [x] Task 2: `pm-tables` (S)
 
 ### Checkpoint A
-- [ ] `npm run build && npm test` pass; `tools/list` schema unchanged
+- [x] `npm run build && npm test` pass; `tools/list` schema unchanged
 
 ### Phase 2: Header repair
-- [ ] Task 3: `md-header-fix` (S)
+- [x] Task 3: `md-header-fix` (S)
 
 ### Checkpoint B
-- [ ] Build and tests pass; repaired Markdown from the captured damaged-page fixture is correct
+- [x] Build and tests pass; repaired Markdown from the captured damaged-page fixture is correct
 
 ### Phase 3: Row edits
-- [ ] Task 4: row helpers in `util.ts` (M)
-- [ ] Task 5: wire the row modes into `applyEdits` and `edit_page` (S)
+- [x] Task 4: row helpers in `util.ts` (M)
+- [x] Task 5: wire the row modes into `applyEdits` and `edit_page` (S)
 
 ### Checkpoint C
-- [ ] Build and tests pass; human review of the diff before touching the live wiki
+- [x] Build and tests pass; human review of the diff before touching the live wiki
 
 ### Phase 4: Verify and ship
-- [ ] Task 6: live smoke test on `mcp-table-test` (S)
-- [ ] Task 7: docs, version 1.2.0, local commit and tag (S)
+- [x] Task 6: live smoke test on `mcp-table-test` (S)
+- [x] Task 7: docs, version 1.2.0, local commit and tag (S)
 - [ ] Task 8 (ask first): file the upstream Docmost exporter issue
 
 ### Checkpoint: Complete
