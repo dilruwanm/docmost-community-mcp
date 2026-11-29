@@ -1,0 +1,47 @@
+name: Bug report
+description: Something doesn't work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Security problems go through [SECURITY.md](https://github.com/dilruwanm/docmost-community-mcp/blob/main/SECURITY.md), not here. Remove passwords, tokens and private page content before posting.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: input
+    id: tool
+    attributes:
+      label: Tool and arguments
+      description: The tool name and the arguments sent, if you can see them in your client.
+      placeholder: 'edit_page {"page_id": "aB3dE5fG7h", "edits": [...]}'
+  - type: textarea
+    id: error
+    attributes:
+      label: Exact error text
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: docmost-community-mcp version
+      placeholder: "1.2.0"
+    validations:
+      required: true
+  - type: input
+    id: docmost
+    attributes:
+      label: Docmost version
+      description: "get_current_user reports it as docmostVersion."
+      placeholder: "0.96.0"
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: MCP client and OS
+      placeholder: "Claude Code on Windows 11"
+    validations:
+      required: true
