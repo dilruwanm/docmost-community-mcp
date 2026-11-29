@@ -441,7 +441,7 @@ function markdownToBlocks(markdown: string): Json[] {
       const hit = UNSUPPORTED.find(([, re]) => re.test(line));
       if (hit) {
         throw new DocmostError(
-          `Unsupported Markdown: ${hit[0]} (line ${i + 1}). Section edits support headings, paragraphs, one-level bullet and numbered lists, fenced code, and bold, italic, code and links. Use replace_text to change text inside existing rich content.`,
+          `Unsupported Markdown: ${hit[0]} (line ${i + 1}). Section edits support headings, paragraphs, one-level bullet and numbered lists, fenced code, and bold, italic, code and links. Use replace_text to change text inside existing rich content${hit[0] === "table" ? ", and update_row, insert_row or delete_row to change table rows" : ""}.`,
         );
       }
     }
@@ -667,13 +667,25 @@ export function deleteSection(doc: Json, heading: string): Json {
 }
 
 export type PageEdit = {
-  mode: "replace_text" | "replace_section" | "insert_after_section" | "insert_in_section" | "delete_section";
+  mode:
+    | "replace_text"
+    | "replace_section"
+    | "insert_after_section"
+    | "insert_in_section"
+    | "delete_section"
+    | "update_row"
+    | "insert_row"
+    | "delete_row";
   old_text?: string;
   new_text?: string;
   replace_all?: boolean;
   heading?: string;
   markdown?: string;
   at?: "start" | "end";
+  row?: string;
+  after_row?: string;
+  values?: Record<string, string>;
+  cells?: string[];
 };
 
 // Applies edits in order, in memory. Any failure throws and names the edit, so the caller writes nothing.
@@ -692,6 +704,24 @@ export function applyEdits(doc: Json, edits: PageEdit[]): { doc: Json; applied: 
         const r = replaceTextInDoc(current, need(edit.old_text, "old_text"), need(edit.new_text, "new_text"), edit.replace_all);
         current = r.doc;
         applied.push({ mode: edit.mode, replaced: r.count });
+        return;
+      }
+      // Row modes take heading only as an optional scope.
+      if (edit.mode === "update_row") {
+        const row = need(edit.row, "row");
+        current = updateRow(current, row, { values: edit.values, cells: edit.cells }, edit.heading);
+        applied.push({ mode: edit.mode, row });
+        return;
+      }
+      if (edit.mode === "insert_row") {
+        current = insertRow(current, need(edit.cells, "cells"), edit.after_row, edit.heading);
+        applied.push({ mode: edit.mode, ...(edit.after_row !== undefined ? { after_row: edit.after_row } : {}) });
+        return;
+      }
+      if (edit.mode === "delete_row") {
+        const row = need(edit.row, "row");
+        current = deleteRow(current, row, edit.heading);
+        applied.push({ mode: edit.mode, row });
         return;
       }
       const heading = need(edit.heading, "heading");

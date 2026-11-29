@@ -302,3 +302,50 @@ test("get_page repairs the server's Markdown table header, and only server Markd
   assert.equal((await call("get_page", { page_id: "aB3dE5fG7h", format: "html" })).data.content, broken);
   assert.deepEqual((await call("get_page", { page_id: "aB3dE5fG7h", format: "json" })).data.content, tablePage());
 });
+
+test("edit_page row modes apply in order and write once", async () => {
+  const writes: Json[] = [];
+  const { call } = await connect((path, body) => {
+    if (path === "/pages/update") {
+      writes.push(body);
+    }
+    return { id: "0192f1a2-3b4c-7d5e-8f60-123456789abc", slugId: "aB3dE5fG7h", title: "T", updatedAt: "u", content: tablePage() };
+  });
+  const { data } = await call("edit_page", {
+    page_id: "aB3dE5fG7h",
+    edits: [
+      { mode: "update_row", row: "Alpha", values: { state: "Done" } },
+      { mode: "insert_row", after_row: "Alpha", cells: ["Gamma", "Gil", "Open"] },
+      { mode: "delete_row", row: "Beta", heading: "Status" },
+    ],
+  });
+  assert.deepEqual(data.edits, [
+    { mode: "update_row", row: "Alpha" },
+    { mode: "insert_row", after_row: "Alpha" },
+    { mode: "delete_row", row: "Beta" },
+  ]);
+  assert.equal(writes.length, 1);
+  assert.equal(
+    proseMirrorToMarkdown(writes[0]!.content),
+    "## Status\n\n| Name | Owner | State |\n| --- | --- | --- |\n| Alpha | Ann | Done |\n| Gamma | Gil | Open |\n\n## After",
+  );
+});
+
+test("a failing row edit writes nothing and names the edit; table Markdown points to the row modes", async () => {
+  const writes: Json[] = [];
+  const { call } = await connect((path, body) => {
+    if (path === "/pages/update") {
+      writes.push(body);
+    }
+    return { id: "0192f1a2-3b4c-7d5e-8f60-123456789abc", slugId: "aB3dE5fG7h", title: "T", updatedAt: "u", content: tablePage() };
+  });
+  const r = await call("edit_page", {
+    page_id: "aB3dE5fG7h",
+    edits: [{ mode: "delete_row", row: "Alpha" }, { mode: "update_row", row: "Nope", cells: ["a", "b", "c"] }],
+  });
+  assert.equal(r.isError, true);
+  assert.match(r.data, /Edit #2 \(update_row\) failed, nothing was written: Row "Nope" not found/);
+  const s = await call("edit_page", { page_id: "aB3dE5fG7h", edits: [{ mode: "replace_section", heading: "Status", markdown: "| a |\n| --- |" }] });
+  assert.match(s.data, /update_row, insert_row or delete_row/);
+  assert.equal(writes.length, 0);
+});

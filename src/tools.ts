@@ -315,20 +315,33 @@ function registerPageTools(server: McpServer, client: DocmostClient): void {
     "edit_page",
     {
       description:
-        "Edit parts of a page, leaving the rest as is. edits run in order, written once; if any fails nothing is written. Modes: replace_text (old_text must match once in one paragraph, or use replace_all), replace_section (keeps the heading, replaces what is under it), insert_after_section (after its subsections), insert_in_section (at=start, or at=end, the default: end of its own body before any subsection), delete_section. heading is the text, or '## Text' to pin the level.",
+        "Edit parts of a page, leaving the rest as is. edits run in order, written once; if any fails nothing is written. Modes: replace_text (old_text must match once in one paragraph, or use replace_all), replace_section (keeps the heading, replaces what is under it), insert_after_section (after its subsections), insert_in_section (at=start, or at=end, the default: end of its own body before any subsection), delete_section. heading is the text, or '## Text' to pin the level. Table rows (row/after_row match a row's first cell; heading optionally scopes): update_row (values by column header, or cells for every cell), insert_row (cells, after after_row or at the table's end), delete_row.",
       annotations: hints("write"),
       inputSchema: {
         page_id: pageId,
         edits: z
           .array(
             z.object({
-              mode: z.enum(["replace_text", "replace_section", "insert_after_section", "insert_in_section", "delete_section"]),
+              mode: z.enum([
+                "replace_text",
+                "replace_section",
+                "insert_after_section",
+                "insert_in_section",
+                "delete_section",
+                "update_row",
+                "insert_row",
+                "delete_row",
+              ]),
               at: z.enum(["start", "end"]).optional(),
               old_text: z.string().optional(),
               new_text: z.string().optional(),
               replace_all: z.boolean().optional(),
               heading: z.string().optional(),
               markdown: z.string().optional().describe("Headings, paragraphs, one-level lists, code, bold/italic/code/links only"),
+              row: z.string().optional().describe("First-cell text of the row"),
+              after_row: z.string().optional(),
+              values: z.record(z.string()).optional().describe("Column header to new cell text"),
+              cells: z.array(z.string()).optional().describe("Every cell, in column order"),
             }).strict(),
           )
           .min(1)
