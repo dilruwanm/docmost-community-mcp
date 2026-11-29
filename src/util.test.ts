@@ -394,3 +394,35 @@ test("row edits refuse anything ambiguous or unrepresentable", () => {
   assert.throws(() => deleteRow(merged, "Beta"), /merged cells/);
   assert.throws(() => deleteRow({ type: "doc", content: [p("no table")] }, "x"), /no tables/);
 });
+
+test("insertRow into a header-only table adds a body row of tableCells", () => {
+  const d: Json = { type: "doc", content: [table([["Name", "State"]])] };
+  const added = ((insertRow(d, ["a", "b"]).content as Json[])[0]!.content as Json[])[1]!;
+  assert.deepEqual((added.content as Json[]).map((c) => c.type), ["tableCell", "tableCell"]);
+  assert.deepEqual(rowsOf(insertRow(d, ["a", "b"]), 0), ["| Name | State |", "| --- | --- |", "| a | b |"]);
+});
+
+test("rows match on first-cell text even when it is formatted", () => {
+  const d = pageWithTable();
+  const first = ((((d.content as Json[])[1]!.content as Json[])[1]!.content as Json[])[0]!.content as Json[])[0]!;
+  first.content = [{ type: "text", text: "Alpha", marks: [{ type: "bold" }] }];
+  assert.equal(rowsOf(deleteRow(d, "Alpha"), 1).length, 3);
+});
+
+test("an empty row name targets the one row whose first cell is blank", () => {
+  const d: Json = { type: "doc", content: [table([["Name", "State"], ["", ""], ["a", "b"]])] };
+  assert.deepEqual(rowsOf(deleteRow(d, ""), 0), ["| Name | State |", "| --- | --- |", "| a | b |"]);
+});
+
+test("cell values keep inline Markdown as marks", () => {
+  const md = rowsOf(updateRow(pageWithTable(), "Alpha", { values: { Owner: "[Ann](https://example.com) `x`" } }), 1)[2];
+  assert.equal(md, "| Alpha | [Ann](https://example.com) `x` | Open |");
+});
+
+test("row edits scoped to a section without tables say so", () => {
+  assert.throws(() => deleteRow(pageWithTable(), "Alpha", "After"), /no tables in section "After"/);
+});
+
+test("fixMarkdownTables keeps escaped pipes and tables at the very start and end", () => {
+  assert.equal(fixMarkdownTables("|   |   |\n| --- | --- |\n| a \| b | c |"), "| a \| b | c |\n| --- | --- |");
+});
